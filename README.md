@@ -1,100 +1,55 @@
 # gdoc-to-newsletter-html
 
-A Python pipeline that turns a Google Doc into an email-safe HTML newsletter, ready to paste into your email service provider (ESP).
+Write your newsletter in a Google Doc, choose **Newsletter > Create HTML**, and paste the result into your email service.
 
-Built for the [Strong Towns Ottawa](https://strongtownsottawa.ca/) monthly newsletter, but the design is generic enough to adapt for any organization that:
+![The preview window: a list of problems to fix on the left, the newsletter on the right, and buttons to fix them in the Doc or copy the HTML](docs/newsletter-preview-window.png)
+*The preview window. This is the May 2026 newsletter with a few mistakes added on purpose.*
 
-- writes newsletters collaboratively in Google Docs,
-- sends through an ESP (EmailOctopus, Mailchimp, Beehiiv, etc.) that has a "Custom HTML" or "paste HTML" editor,
-- doesn't want collaborators to learn HTML or fight with rich-text editors.
+Built for the [Strong Towns Ottawa](https://strongtownsottawa.ca/) monthly newsletter. It can be adapted for any group that writes its newsletter together in Google Docs, sends it with a service that accepts pasted HTML (EmailOctopus, Mailchimp, Beehiiv and others), and doesn't want its writers to deal with HTML.
 
-Collaborators write content using a simple bracket-tag convention (`[HIGHLIGHT]`, `[EVENT]`, `[NEWS]`, etc.). The parser reads the Doc via Google's API, applies layout rules (half-column vs. full-width, auto-paired event blocks, button-count detection), and renders into a hand-crafted email-safe HTML template.
+- **Writers install nothing.** One person adds the menu to the template, and every copy includes it.
+- **It catches mistakes.** Missing tags, leftover template text and broken pictures are listed in plain language, with a link to each one in the Doc.
+- **It inserts ready-made blocks**, so nobody has to memorize the tags.
+- **The HTML is made for email**, with a layout that also works on phones.
 
 ## How it works
 
 ```mermaid
-flowchart TB
-  subgraph S [One-time setup]
-    direction TB
-    S1[Create GCP project<br/>+ enable Google Docs API] --> S2[Create service account<br/>+ download JSON key]
-    S2 --> S3[Create master<br/>template Doc in Drive]
-  end
-
-  subgraph M [Each month]
-    direction TB
-    M1[Collaborators write content<br/>in a copy of the master template] --> M2[Share Doc with the<br/>service account email]
-    M2 --> M3[Run parser.py against the Doc ID]
-    M3 --> M4[Eyeball the auto-opened<br/>browser preview]
-    M4 --> M5[Paste clipboard contents into<br/>ESP's Custom HTML editor]
-    M5 --> M6[Hit send]
-  end
-
-  subgraph P [What parser.py does internally]
-    direction TB
-    P1[Fetch Doc via Google Docs API] --> P2[Walk paragraphs,<br/>identify bracket-tag blocks]
-    P2 --> P3[Resolve layout<br/>half/full + orphan promotion]
-    P3 --> P4[Render via Jinja2 macros<br/>into email-safe HTML]
-    P4 --> P5[Write file +<br/>copy to clipboard +<br/>open preview]
-  end
-
-  S -.->|once| M
-  M3 -.->|expands to| P
+flowchart LR
+  A["Copy the<br/>master template"] --> B["Write in<br/>Google Docs"]
+  B --> C["Choose<br/>Create HTML"]
+  C --> D{"Anything<br/>to fix?"}
+  D -- Yes --> E["Show me takes<br/>you to it"]
+  E --> C
+  D -- No --> F["Copy HTML"]
+  F --> G["Paste into your<br/>email service"]
 ```
 
+Writers mark each part of the newsletter with simple tags such as `[EVENT]` and `[/EVENT]`. The tool reads the tags, arranges the layout and applies the design.
+
 ## What you get
-*Side-by-side comparison: the Google Doc with bracket-tagged content on the left, the rendered HTML newsletter on the right*
 
-![Side-by-side comparison: the Google Doc with bracket-tagged content on the left, the rendered HTML newsletter on the right](docs/doc-vs-rendered-comparison-2.png)
+*Left: the Google Doc. Right: the finished newsletter.*
 
-Open [`examples/may-2026-rendered.html`](examples/may-2026-rendered.html) in your browser to see real output — the May 2026 Strong Towns Ottawa newsletter rendered by this pipeline.
+![Side by side: the Google Doc with its tags on the left, and the finished newsletter on the right](docs/doc-vs-rendered-comparison-2.png)
 
-## Two ways to use it
+To see a complete newsletter, download [`examples/may-2026-rendered.html`](examples/may-2026-rendered.html) and open it in your browser. It was made from [this text](examples/may-2026-example.txt).
 
-- **[A menu inside Google Docs](docs/google-docs-button.md)** (easiest for writers): choose **Newsletter > Create HTML** in the Doc, check the preview, and copy. It also points out mistakes and can insert ready-made blocks. Nothing to install.
-- **The Python script** (described below): run from a terminal with a Google service account.
+## Get started
 
-Both read the same bracket tags and use the same email design.
+1. Copy a Doc to your Drive:
+   - [Blank master template](https://docs.google.com/document/d/1hkdR-f7m8gfsSBGPvon6etNiEmhJiww8s8Eq_JOaMYU/copy)
+   - [Filled-in May 2026 example](https://docs.google.com/document/d/1oLFY4HDMMO4-xOY2UJVgFOhVjV2pQeS-B6ZfnjL1iQo/copy)
+2. If your copy has no **Newsletter** menu, [add it](docs/google-docs-button.md#set-it-up). It takes about five minutes, and only once.
+3. [Write your newsletter](docs/google-docs-button.md#write-a-newsletter).
 
-## Quick start
+If the links don't work, the text of both Docs is in [`examples/`](examples/).
 
-### Try the example without setup
+The [setup guide](docs/google-docs-button.md) also covers sharing the Doc with other writers and what to do if something goes wrong.
 
-Open [`examples/may-2026-rendered.html`](examples/may-2026-rendered.html) in your browser. That's the full output from running the parser against [`examples/may-2026-example.txt`](examples/may-2026-example.txt) (pasted into a Google Doc with proper formatting).
+## The tags
 
-### Run the parser yourself
-
-1. **Clone and install:**
-   ```bash
-   git clone https://github.com/YOUR-USERNAME/gdoc-to-newsletter-html.git
-   cd gdoc-to-newsletter-html
-   python -m pip install -r requirements.txt
-   ```
-
-2. **Set up Google Cloud auth** (one-time): follow [`docs/google-doc-setup.md`](docs/google-doc-setup.md). You'll end up with a service account JSON key and a Doc shared with the service account's email.
-
-3. **Get a Doc to parse.** Either:
-   - **Master template (blank):** [click here to copy it to your Drive](https://docs.google.com/document/d/1hkdR-f7m8gfsSBGPvon6etNiEmhJiww8s8Eq_JOaMYU/copy)
-   - **Filled May 2026 example:** [click here to copy it to your Drive](https://docs.google.com/document/d/1oLFY4HDMMO4-xOY2UJVgFOhVjV2pQeS-B6ZfnjL1iQo/copy)
-
-   Both are also available as `.docx` exports in [`examples/`](examples/) — upload to your own Drive if the share links don't work.
-
-4. **Run:**
-   ```bash
-   python parser.py \
-     --doc-id <YOUR_DOC_ID> \
-     --credentials path/to/service-account.json \
-     --output newsletter.html \
-     --copy-to-clipboard \
-     --open-preview
-   ```
-
-   Output: a `newsletter.html` file written to disk, copied to your clipboard, and auto-opened in your browser.
-
-5. **Paste into your ESP's "Custom HTML" editor** (Ctrl+V), eyeball, send.
-
-## Writing newsletters in the Doc
-
-See [`docs/convention.md`](docs/convention.md) for the full bracket-tag reference. Quick map:
+[`docs/convention.md`](docs/convention.md) has the full reference. In short:
 
 | Tag | Use |
 |---|---|
@@ -125,15 +80,70 @@ Free-form description goes here in the body.
 
 ## Customizing for your organization
 
-Three things you'll want to change:
+| To change | Google Docs menu | Python script |
+|---|---|---|
+| Logo, website, social links, colours | `BRAND` and `COLORS` at the top of [`Email.gs`](google-docs/Email.gs) | [`newsletter.html.j2`](templates/newsletter.html.j2) |
+| Merge tags for your email service | The `{{...}}` items in `Email.gs` | The `{{...}}` items in `newsletter.html.j2` |
+| Block types | `BLOCK_TYPES` in [`Parser.gs`](google-docs/Parser.gs), the design in `Email.gs`, and the Insert menu in [`Code.gs`](google-docs/Code.gs) | `BLOCK_LAYOUT_DEFAULTS` in [`parser.py`](parser.py), and a macro in `newsletter.html.j2` |
 
-1. **Brand styling** in [`templates/newsletter.html.j2`](templates/newsletter.html.j2): colors, logo URL, social icon links, fonts. Search for these palette values:
-   - `#ffe6c1` — cream background
-   - `#0c2340` — dark navy (section banners, body text)
-   - `rgb(255,181,73)` — yellow accent (buttons, dividers)
-   - `#623a00` — link color
-2. **ESP merge tags** in the footer: the template uses EmailOctopus's `{{UnsubscribeURL}}`, `{{SenderInfo}}`, `{{WebVersionURL}}`, `{{RewardsURL}}`. Swap for your ESP's equivalents.
-3. **Block types**: add new types in `BLOCK_LAYOUT_DEFAULTS` (in `parser.py`) and define matching macros in `newsletter.html.j2`.
+The merge tags are filled in by EmailOctopus when it sends: `{{UnsubscribeURL}}`, `{{SenderInfo}}`, `{{WebVersionURL}}` and `{{RewardsURL}}`. Other services use different names. The menu's messages also mention EmailOctopus, in `Parser.gs` and [`Panel.html`](google-docs/Panel.html).
+
+## The Python script
+
+The original version runs from a terminal. It suits you if you want to automate the process or build on it in Python. It uses the same tags and design, but it doesn't check for mistakes in the same way: for example, a missing closing tag drops that block without a warning.
+
+1. **Install it:**
+   ```bash
+   git clone https://github.com/Etienne-Lefebvre/gdoc-to-newsletter-html.git
+   cd gdoc-to-newsletter-html
+   python -m pip install -r requirements.txt
+   ```
+2. **Set up Google Cloud access**, once, by following [`docs/google-doc-setup.md`](docs/google-doc-setup.md). You'll end up with a service account key and a Doc shared with that account.
+3. **Run it:**
+   ```bash
+   python parser.py \
+     --doc-id <YOUR_DOC_ID> \
+     --credentials path/to/service-account.json \
+     --output newsletter.html \
+     --copy-to-clipboard \
+     --open-preview
+   ```
+   This writes `newsletter.html`, copies it to your clipboard (Windows only) and opens it in your browser.
+4. **Paste it** into your email service's custom HTML editor.
+
+<details>
+<summary>Diagram of the Python version</summary>
+
+```mermaid
+flowchart TB
+  subgraph S [One-time setup]
+    direction TB
+    S1[Create GCP project<br/>+ enable Google Docs API] --> S2[Create service account<br/>+ download JSON key]
+    S2 --> S3[Create master<br/>template Doc in Drive]
+  end
+
+  subgraph M [Each month]
+    direction TB
+    M1[Collaborators write content<br/>in a copy of the master template] --> M2[Share Doc with the<br/>service account email]
+    M2 --> M3[Run parser.py against the Doc ID]
+    M3 --> M4[Eyeball the auto-opened<br/>browser preview]
+    M4 --> M5[Paste clipboard contents into<br/>ESP's Custom HTML editor]
+    M5 --> M6[Hit send]
+  end
+
+  subgraph P [What parser.py does internally]
+    direction TB
+    P1[Fetch Doc via Google Docs API] --> P2[Walk paragraphs,<br/>identify bracket-tag blocks]
+    P2 --> P3[Resolve layout<br/>half/full + orphan promotion]
+    P3 --> P4[Render via Jinja2 macros<br/>into email-safe HTML]
+    P4 --> P5[Write file +<br/>copy to clipboard +<br/>open preview]
+  end
+
+  S -.->|once| M
+  M3 -.->|expands to| P
+```
+
+</details>
 
 ## Why the pipeline stops at HTML (instead of auto-creating a campaign)
 
