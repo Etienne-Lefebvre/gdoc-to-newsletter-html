@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_blank">
+  <meta charset="UTF-8">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; font: 14px/1.45 "Google Sans", Roboto, Arial, sans-serif; color: #1f1f1f; }
+    [hidden] { display: none !important; }
+
+    button { font: inherit; font-weight: 500; padding: 8px 16px; border-radius: 18px; border: 1px solid #747775; background: #fff; color: #0b57d0; cursor: pointer; white-space: nowrap; }
+    button:hover { background: #f0f4fb; }
+    button:focus-visible, li button:focus-visible { outline: 3px solid #a8c7fa; outline-offset: 1px; }
+    button.primary { background: #0b57d0; border-color: #0b57d0; color: #fff; }
+    button.primary:hover { background: #0842a0; }
+    button:disabled { opacity: .6; cursor: default; }
+
+    header { display: flex; align-items: center; gap: 12px; padding: 4px 4px 14px; }
+    #status { flex: 1; margin: 0; }
+    #status strong { display: block; font-size: 16px; font-weight: 500; }
+    #status span { color: #444746; }
+
+    main { flex: 1; min-height: 0; display: flex; gap: 16px; }
+    #problems { overflow-y: auto; }
+    h2 { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
+    ul { list-style: none; margin: 0 0 20px; padding: 0; }
+    li { padding: 10px 0; border-top: 1px solid #e1e3e1; overflow-wrap: anywhere; }
+    li button { display: block; margin-top: 4px; padding: 2px 0; border: 0; background: none; border-radius: 2px; }
+    li button:hover { background: none; text-decoration: underline; }
+    .fix h2 { color: #b3261e; }
+
+    /* Preview window */
+    .preview #problems { width: 290px; flex: none; padding: 0 4px; }
+    .preview li button { display: none; }
+    iframe { flex: 1; min-width: 0; height: 100%; border: 1px solid #c4c7c5; border-radius: 8px; background: #fff; }
+    #manual { flex: 1; padding: 10px; font: 12px/1.4 Consolas, monospace; border: 1px solid #c4c7c5; border-radius: 8px; resize: none; }
+
+    /* Check sidebar */
+    .checks { padding: 16px; }
+    .checks header { flex-wrap: wrap; padding: 0 0 16px; }
+    .checks #status { flex-basis: 100%; }
+    .checks iframe { display: none; }
+  </style>
+</head>
+<body class="<?= mode ?>">
+  <header>
+    <p id="status" role="status"></p>
+    <button id="toSidebar" hidden>Fix these in the Doc</button>
+    <button id="again" hidden>Check again</button>
+    <button id="copy" class="primary" hidden>Copy HTML</button>
+    <button id="create" class="primary" hidden>Create HTML</button>
+  </header>
+  <main>
+    <div id="problems" hidden>
+      <section class="fix" hidden><h2>Fix before sending</h2><ul></ul></section>
+      <section class="check" hidden><h2>Worth a look</h2><ul></ul></section>
+    </div>
+    <textarea id="manual" readonly hidden aria-label="Newsletter HTML"></textarea>
+    <iframe id="view" title="Newsletter preview" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+  </main>
+
+  <script>
+    var MODE = <?!= JSON.stringify(mode) ?>;
+    var data = <?!= data ?>;
+    var round = 0;
+
+    function el(id) { return document.getElementById(id); }
+
+    function setStatus(title, detail) {
+      el('status').innerHTML = '<strong></strong><span></span>';
+      el('status').firstChild.textContent = title;
+      el('status').lastChild.textContent = detail || '';
+    }
+
+    function show(result) {
+      data = result;
+      round++;
+      if (MODE === 'preview') el('view').srcdoc = forPreview(data.html);
+      showProblems();
+      testPictures(round);
+    }
+
+    function showProblems() {
+      ['fix', 'check'].forEach(function (level) {
+        var section = document.querySelector('.' + level);
+        var list = section.querySelector('ul');
+        var issues = data.issues.filter(function (i) { return i.level === level; });
+        list.textContent = '';
+        section.hidden = !issues.length;
+        issues.forEach(function (issue) {
+          var item = document.createElement('li');
+          item.textContent = issue.message;
+          var link = document.createElement('button');
+          link.textContent = 'Show me';
+          link.onclick = function () { call().showInDoc(issue.at, issue.text); };
+          item.appendChild(link);
+          list.appendChild(item);
+        });
+      });
+
+      var fixes = data.issues.filter(function (i) { return i.level === 'fix'; }).length;
+      var looks = data.issues.length - fixes;
+      el('problems').hidden = !data.issues.length;
+      if (MODE === 'preview') {
+        el('toSidebar').hidden = !data.issues.length;
+        el('copy').textContent = fixes ? 'Copy anyway' : 'Copy HTML';
+        el('copy').className = fixes ? '' : 'primary';
+        el('toSidebar').className = fixes ? 'primary' : '';
+      }
+      if (fixes) setStatus(fixes === 1 ? '1 thing to fix' : fixes + ' things to fix', 'The newsletter may be missing something until you do.');
+      else if (looks) setStatus('Ready to copy', 'There ' + (looks === 1 ? 'is 1 thing' : 'are ' + looks + ' things') + ' worth a look first.');
+      else setStatus('No problems found', MODE === 'preview' ? 'Read it through, then copy it.' : 'You can create the HTML.');
+    }
+
+    /** The browser can tell whether a picture's address works. The script on Google's side can't. */
+    function testPictures(thisRound) {
+      data.pictures.forEach(function (picture) {
+        var test = new Image();
+        test.onerror = function () {
+          if (thisRound !== round) return;
+          data.issues.push({
+            level: 'fix', at: picture.at, text: picture.text,
+            message: 'The picture in ' + picture.name + ' didn\'t load. Check the address on its Image: line.'
+          });
+          showProblems();
+        };
+        test.src = picture.url;
+      });
+    }
+
+    /** EmailOctopus fills in {{...}} when it sends. Show something readable until then. */
+    function forPreview(html) {
+      return html
+        .replace(/\{\{SenderInfo\}\}/g, '(EmailOctopus adds your organization\'s address here)')
+        .replace(/\{\{\w+URL\}\}/g, '#');
+    }
+
+    function copyHtml() {
+      var box = el('manual');
+      box.value = data.html;
+      box.hidden = false;
+      box.focus();
+      box.select();
+      var copied = false;
+      try { copied = document.execCommand('copy'); } catch (e) { /* handled below */ }
+      if (copied) {
+        copyWorked();
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(data.html).then(copyWorked, copyFailed);
+      } else {
+        copyFailed();
+      }
+    }
+
+    function copyWorked() {
+      el('manual').hidden = true;
+      el('view').hidden = false;
+      el('copy').textContent = 'Copy again';
+      el('copy').focus();
+      setStatus('Copied', 'Now paste it into the Custom HTML editor in EmailOctopus.');
+    }
+
+    function copyFailed() {
+      el('view').hidden = true;
+      el('manual').focus();
+      el('manual').select();
+      setStatus('Press Ctrl+C to copy', 'On a Mac, press ⌘C. The text below is already selected.');
+    }
+
+    function call(onSuccess) {
+      return google.script.run.withSuccessHandler(onSuccess || function () {}).withFailureHandler(function (error) {
+        el('again').disabled = false;
+        setStatus('That didn\'t work', 'Close this and use the Newsletter menu instead. If you are signed in to several ' +
+          'Google accounts, try a browser window with only one. (' + error.message + ')');
+      });
+    }
+
+    if (MODE === 'preview') {
+      el('copy').hidden = false;
+      el('copy').onclick = copyHtml;
+      el('toSidebar').onclick = function () {
+        call(function () { google.script.host.close(); }).checkForProblems();
+      };
+    } else {
+      el('again').hidden = false;
+      el('create').hidden = false;
+      el('again').onclick = function () {
+        el('again').disabled = true;
+        setStatus('Checking…');
+        call(function (result) { el('again').disabled = false; show(result); }).buildNewsletter();
+      };
+      el('create').onclick = function () { call().createHtml(); };
+    }
+    show(data);
+  </script>
+</body>
+</html>

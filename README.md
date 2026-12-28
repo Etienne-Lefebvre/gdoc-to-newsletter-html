@@ -48,6 +48,13 @@ flowchart TB
 
 Open [`examples/may-2026-rendered.html`](examples/may-2026-rendered.html) in your browser to see real output — the May 2026 Strong Towns Ottawa newsletter rendered by this pipeline.
 
+## Two ways to use it
+
+- **[A menu inside Google Docs](docs/google-docs-button.md)** (easiest for writers): choose **Newsletter > Create HTML** in the Doc, check the preview, and copy. It also points out mistakes and can insert ready-made blocks. Nothing to install.
+- **The Python script** (described below): run from a terminal with a Google service account.
+
+Both read the same bracket tags and use the same email design.
+
 ## Quick start
 
 ### Try the example without setup
